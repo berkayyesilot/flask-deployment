@@ -1,0 +1,54 @@
+// CI/CD-pipeline voor de flask-deployment repo (Jenkins in Docker op LABVM, zie cicd/README.md)
+// Stages: checkout -> unit tests -> images bouwen -> testdeployment -> smoke test
+pipeline {
+    agent any
+    environment {
+        TAG = "${env.BUILD_NUMBER}"
+        DOCKER_HOST_IP = "172.17.0.1"   // de LABVM gezien vanuit de Jenkins-container
+    }
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+                sh 'git log -1 --oneline'
+            }
+        }
+        stage('Unit tests') {
+            steps {
+                sh 'docker build -f cicd/jenkins/Dockerfile.test -t flask_tests:${TAG} .'
+            }
+        }
+        stage('Build images') {
+            steps {
+                sh 'docker build -t flask_app:ci-${TAG} flask_app'
+                sh 'docker build -t flask_app_login:ci-${TAG} flask_app_login'
+            }
+        }
+        stage('Deploy (test)') {
+            steps {
+                sh '''
+                    docker rm -f ci_flask_app ci_flask_app_login || true
+                    docker run -d --name ci_flask_app -p 15050:5050 -e APP_VERSION=ci-${TAG} flask_app:ci-${TAG}
+                    docker run -d --name ci_flask_app_login -p 15555:5555 -e APP_VERSION=ci-${TAG} flask_app_login:ci-${TAG}
+                '''
+            }
+        }
+        stage('Smoke test') {
+            steps {
+                sh '''
+                    for i in $(seq 1 15); do
+                        curl -s http://${DOCKER_HOST_IP}:15050/health | grep -q '"status":"ok"' && \
+                        curl -sk https://${DOCKER_HOST_IP}:15555/health | grep -q '"status":"ok"' && exit 0
+                        sleep 2
+                    done
+                    echo "Smoke test mislukt"; docker logs ci_flask_app; docker logs ci_flask_app_login; exit 1
+                '''
+            }
+        }
+    }
+    post {
+        always {
+            sh 'docker ps --filter name=ci_flask --format "table {{.Names}}\\t{{.Image}}\\t{{.Ports}}" || true'
+        }
+    }
+}

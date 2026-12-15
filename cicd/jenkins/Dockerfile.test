@@ -1,0 +1,13 @@
+# CI-testimage: installeert de dependencies en voert ALLE unit tests uit tijdens de build.
+# Faalt een test, dan faalt 'docker build' en stopt de Jenkins-pipeline.
+FROM python:3.12-slim
+WORKDIR /src
+COPY flask_app/requirements.txt flask_app/requirements.txt
+COPY flask_app_login/requirements.txt flask_app_login/requirements.txt
+RUN pip install --no-cache-dir -r flask_app/requirements.txt -r flask_app_login/requirements.txt
+COPY flask_app flask_app
+COPY flask_app_login flask_app_login
+COPY tests tests
+COPY cicd/unittest cicd/unittest
+RUN python -m unittest discover -s tests -v \
+ && cd cicd/unittest && python -m unittest -v test_calc test_subnetting
