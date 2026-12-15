@@ -67,7 +67,7 @@ bash scripts/test_apps.sh local
 ## Netwerk (CML)
 
 ```
-LABVM --VPN--> 10.10.20.0/24 --> router-1 E0/0 (DHCP, NAT outside)
+LABVM --VPN--> 10.10.20.0/24 --> router-1 E0/0 10.10.20.123 (NAT outside, gw 10.10.20.254)
                                    router-1 E0/1 10.123.0.1 (NAT inside) --> SW2 --> ubuntu-te 10.123.0.254
 ```
 
@@ -81,7 +81,7 @@ LABVM --VPN--> 10.10.20.0/24 --> router-1 E0/0 (DHCP, NAT outside)
 
 1. Eenmalig in LABVM:
    ```bash
-   cp scripts/deploy.conf.example scripts/deploy.conf   # ROUTER_EXT_IP invullen
+   cp scripts/deploy.conf.example scripts/deploy.conf   # ROUTER_EXT_IP = 10.10.20.123
    bash scripts/setup_ssh_key.sh                        # wachtwoord ubuntu-te 1x intypen
    ```
 2. Deployment (kan herhaald worden):

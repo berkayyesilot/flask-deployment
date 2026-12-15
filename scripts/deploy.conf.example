@@ -3,7 +3,7 @@
 REPO_URL="https://github.com/berkayyesilot/flask-deployment.git"
 BRANCH="main"
 # Externe IP van router-1 Ethernet0/0 (zie 'show ip interface brief' op router-1)
-ROUTER_EXT_IP="10.10.20.X"
+ROUTER_EXT_IP="10.10.20.123"
 # SSH naar ubuntu-te via Static PAT: ROUTER_EXT_IP:2222 -> 10.123.0.254:22
 SSH_PORT=2222
 SSH_USER="cisco"

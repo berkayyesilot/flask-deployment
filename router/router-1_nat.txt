@@ -2,8 +2,9 @@
 ! Plakken in: configure terminal
 !
 interface Ethernet0/0
- description EXTERNAL - DHCP (CML External Connector, System Bridge)
- ip address dhcp
+ description EXTERNAL - 10.10.20.0/24 (CML External Connector, System Bridge)
+ ! De DevNet CML-sandbox heeft geen DHCP op 10.10.20.0/24 -> statisch adres
+ ip address 10.10.20.123 255.255.255.0
  ip nat outside
  no shutdown
 !
@@ -13,8 +14,8 @@ interface Ethernet0/1
  ip nat inside
  no shutdown
 !
-! Default route via de DHCP-gateway van het externe netwerk
-ip route 0.0.0.0 0.0.0.0 dhcp
+! Default route naar de gateway van het sandbox-netwerk
+ip route 0.0.0.0 0.0.0.0 10.10.20.254
 !
 ! Dynamic NAT (PAT/overload): intern 10.123.0.0/24 -> internet via adres van E0/0
 ip access-list standard NAT_INSIDE
@@ -31,6 +32,9 @@ ip nat inside source static tcp 10.123.0.254 5555 interface Ethernet0/0 55555
 ip name-server 1.1.1.1 8.8.8.8
 ip domain lookup
 end
+!
+! Opm.: ping naar internet (ICMP) wordt in de sandbox geblokkeerd; TCP 80/443 werkt wel
+!   test: telnet 1.1.1.1 443 /source-interface Ethernet0/0
 !
 ! Controle:
 !   show ip interface brief
