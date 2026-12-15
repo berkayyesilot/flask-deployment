@@ -43,7 +43,7 @@ log "   commit: $(git -C "$APP_DIR" log -1 --format='%h %s (%ci)')"
 
 log "2. Dockerfile aanmaken"
 cat > "$APP_DIR/Dockerfile" <<'DOCKERFILE'
-FROM python:3.12-slim
+FROM python:3.11-slim-bullseye
 WORKDIR /app
 COPY . .
 RUN pip install --no-cache-dir flask

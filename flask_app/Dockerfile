@@ -1,5 +1,6 @@
 # Image voor flask_app (poort 5050)
-FROM python:3.12-slim
+FROM python:3.11-slim-bullseye
+# bullseye (Debian 11): werkt ook met de oudere Docker in de DEVASC-VM (geen clone3/seccomp-fout)
 WORKDIR /app
 # Eerst enkel requirements kopiëren: deze laag blijft in de cache zolang requirements.txt niet wijzigt
 COPY requirements.txt .

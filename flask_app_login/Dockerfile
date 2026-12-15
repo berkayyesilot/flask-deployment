@@ -1,5 +1,6 @@
 # Image voor flask_app_login (HTTPS, poort 5555)
-FROM python:3.12-slim
+FROM python:3.11-slim-bullseye
+# bullseye (Debian 11): werkt ook met de oudere Docker in de DEVASC-VM (geen clone3/seccomp-fout)
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
