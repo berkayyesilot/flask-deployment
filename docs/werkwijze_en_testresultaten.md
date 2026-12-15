@@ -14,17 +14,29 @@ GitHub: https://github.com/berkayyesilot/flask-deployment
 5. Deployment vanuit LABVM met `deploy_venv.sh` en `deploy_docker.sh`.
 6. End-to-end test met `test_apps.sh` intern en extern; wijziging via GitHub opnieuw uitgerold.
 
-## Testresultaten
-(Resultaten van de echte sandbox-run invullen / logbestanden `scripts/deploy_*.log` bijvoegen.)
+## Netwerk in de DevNet CML-sandbox
+- Geen DHCP op 10.10.20.0/24 -> router-1 E0/0 statisch 10.10.20.123/24.
+- De sandbox blokkeert DNS (UDP 53) en ICMP naar internet op 10.10.20.0/24. Daarom een tweede
+  externe connector in NAT-modus op E0/2: uitgaand verkeer (apt, pip, GitHub, Docker Hub) via PAT op E0/2,
+  router-1 als DNS-proxy (`ip dns server`). Inkomend verkeer van LABVM komt via de VPN binnen op E0/0
+  en gaat met Static PAT naar ubuntu-te.
+- LABVM (VMware NAT achter de Windows-VPN) kreeg geen DNS: oplossing `github.com` in `/etc/hosts`.
+- VPN-adres van de client zoals gezien door de app/router: 192.168.254.11.
 
-| Test | Vanaf | URL | Verwacht | Resultaat |
+## Testresultaten (15/12/2026)
+
+| Test | Vanaf | URL / commando | Verwacht | Resultaat |
 |---|---|---|---|---|
-| flask_app | ubuntu-te | http://localhost:5050 | datum/tijd-pagina | |
-| flask_app_login | ubuntu-te | https://localhost:5555 | login-startpagina | |
-| flask_app | client-1 | http://10.123.0.254:5050 | idem | |
-| flask_app_login | client-1 | https://10.123.0.254:5555 | idem | |
-| flask_app | LABVM | http://<router-IP>:50505 | idem | |
-| flask_app_login | LABVM | https://<router-IP>:55555 | idem | |
-| geldige login v2 | LABVM | /login/v2 | "V2 login successful" | |
-| ongeldige login v2 | LABVM | /login/v2 | "Invalid username or password" | |
-| nieuwe versie | LABVM | :50505 | nieuwe versie-ID zichtbaar | |
+| Unit tests | werkstation | `python -m unittest discover -s tests` | 6 tests OK | OK (6/6) |
+| Internet server (PAT) | ubuntu-te | cloud-init apt + Docker-installatie | pakketten gedownload | OK |
+| SSH via Static PAT | LABVM | `nc -zv 10.10.20.123 2222` | succeeded | OK |
+| Deel 1 venv – lokaal | ubuntu-te | http://localhost:5050, https://localhost:5555 | HTTP 200 | OK (200/200) |
+| Deel 1 venv – extern | LABVM | `test_apps.sh external` | 8 checks OK | OK (8/8) |
+| Deel 1 venv – browser | pc (VPN) | http://10.10.20.123:50505 | pagina, host ubuntu-te | OK, gateway 192.168.254.11, versie 7ab0448 |
+| Deel 2 Docker – extern | LABVM | `test_apps.sh external` | 8 checks OK | OK (8/8) |
+| Geldige login v2 | LABVM | POST /login/v2 | "V2 login successful" | OK |
+| Ongeldige login v2 | LABVM | POST /login/v2 fout wachtwoord | "Invalid username or password" | OK |
+| Nieuwe versie via GitHub | pc (VPN) | http://10.10.20.123:50505 na `deploy_docker.sh` | "Update v2", nieuwe commit-ID | OK, versie 88a2ab7, host = container-ID |
+| Login-app na update | LABVM | `test_apps.sh external` | blijft werken | OK (8/8) |
+
+Logbestanden: `scripts/deploy_venv_*.log` en `scripts/deploy_docker_*.log` in LABVM.
