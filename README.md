@@ -67,13 +67,17 @@ bash scripts/test_apps.sh local
 ## Netwerk (CML)
 
 ```
-LABVM --VPN--> 10.10.20.0/24 --> router-1 E0/0 10.10.20.123 (NAT outside, gw 10.10.20.254)
-                                   router-1 E0/1 10.123.0.1 (NAT inside) --> SW2 --> ubuntu-te 10.123.0.254
+LABVM --VPN--> 10.10.20.0/24 --> router-1 E0/0 10.10.20.123 (NAT outside, Static PAT)
+                                  router-1 E0/2 DHCP --> CML NAT-connector --> internet (PAT)
+                                  router-1 E0/1 10.123.0.1 (NAT inside) --> SW2 --> ubuntu-te 10.123.0.254
 ```
 
-- **Dynamic NAT (PAT)**: `ip nat inside source list NAT_INSIDE interface Ethernet0/0 overload`
-  geeft ubuntu-te internettoegang (GitHub, PyPI, Docker Hub).
-- **Static PAT**: `<E0/0-IP>:50505 -> 10.123.0.254:5050`, `:55555 -> :5555`, `:2222 -> :22`.
+- **Dynamic NAT (PAT)**: 10.123.0.0/24 gaat naar internet via E0/2 (route-map `NAT_INTERNET`, overload).
+  De DevNet-sandbox blokkeert DNS en ICMP naar internet op 10.10.20.0/24, daarom een tweede
+  externe connector in NAT-modus voor uitgaand verkeer (apt, pip, GitHub, Docker Hub).
+- **Static PAT** op E0/0: `10.10.20.123:2222 -> 10.123.0.254:22`, `:50505 -> :5050`, `:55555 -> :5555`.
+- Terugverkeer naar de VPN-clients loopt via de sandbox-gateway 10.10.20.254.
+- router-1 is DNS-proxy (`ip dns server`); ubuntu-te gebruikt 10.123.0.1 als DNS-server.
 - Volledige config: [`router/router-1_nat.txt`](router/router-1_nat.txt).
   Poort 5050 is in de CML-omgeving gereserveerd; daarom gebruiken we extern 50505.
 

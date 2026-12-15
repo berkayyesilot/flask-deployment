@@ -1,9 +1,25 @@
-! router-1 (IOL-XE) - NAT/PAT-configuratie voor de Flask-deployment
-! Plakken in: configure terminal
+! router-1 (IOL-XE) - configuratie zoals gebruikt in de Cisco DevNet CML-sandbox
+!
+! Ontwerp:
+!  - E0/0  10.10.20.123/24  -> ext-conn-1 (System Bridge, sandbox-netwerk). Hierlangs komt
+!          LABVM binnen via de VPN; Static PAT maakt SSH en beide apps bereikbaar.
+!  - E0/1  10.123.0.1/24    -> SW2 -> intern netwerk (ubuntu-te 10.123.0.254)
+!  - E0/2  DHCP             -> ext-conn-nat (CML NAT-connector, 192.168.255.0/24) = internet.
+!          Nodig omdat de sandbox op 10.10.20.0/24 geen DNS (UDP 53) en geen ICMP naar
+!          internet doorlaat. Dynamic NAT (PAT) voor 10.123.0.0/24 gaat via E0/2.
+!  - Terugverkeer naar de VPN-clients (privé-adressen) gaat via de sandbox-gateway 10.10.20.254.
+!  - router-1 is DNS-proxy (ip dns server) voor het interne netwerk.
+!
+! Opm.: ICMP (ping) naar internet wordt in de sandbox geblokkeerd; test met TCP
+!       (bv. curl -I https://github.com op ubuntu-te).
+!
+hostname router-1
+no logging console
+ip domain name cml.local
+username cisco privilege 15 secret cisco
 !
 interface Ethernet0/0
- description EXTERNAL - 10.10.20.0/24 (CML External Connector, System Bridge)
- ! De DevNet CML-sandbox heeft geen DHCP op 10.10.20.0/24 -> statisch adres
+ description EXTERNAL - sandbox 10.10.20.0/24 (inbound via VPN, Static PAT)
  ip address 10.10.20.123 255.255.255.0
  ip nat outside
  no shutdown
@@ -14,27 +30,49 @@ interface Ethernet0/1
  ip nat inside
  no shutdown
 !
-! Default route naar de gateway van het sandbox-netwerk
-ip route 0.0.0.0 0.0.0.0 10.10.20.254
+interface Ethernet0/2
+ description INTERNET - CML NAT external connector (DHCP 192.168.255.0/24)
+ ip address dhcp
+ ip nat outside
+ no shutdown
 !
-! Dynamic NAT (PAT/overload): intern 10.123.0.0/24 -> internet via adres van E0/0
+interface Ethernet0/3
+ no ip address
+ shutdown
+!
+! Default route komt via DHCP op E0/2 (internet). Terugverkeer naar VPN-clients via de sandbox-gateway:
+ip route 10.0.0.0 255.0.0.0 10.10.20.254
+ip route 172.16.0.0 255.240.0.0 10.10.20.254
+ip route 192.168.0.0 255.255.0.0 10.10.20.254
+!
+! Dynamic NAT (PAT) naar internet via E0/2
 ip access-list standard NAT_INSIDE
  10 permit 10.123.0.0 0.0.0.255
-ip nat inside source list NAT_INSIDE interface Ethernet0/0 overload
+route-map NAT_INTERNET permit 10
+ match ip address NAT_INSIDE
+ match interface Ethernet0/2
+ip nat inside source route-map NAT_INTERNET interface Ethernet0/2 overload
 !
-! Static PAT (port forwarding) naar ubuntu-te 10.123.0.254
-!   extern poort  -> intern poort    doel
-ip nat inside source static tcp 10.123.0.254 22   interface Ethernet0/0 2222
+! Static PAT (port forwarding) op E0/0 naar ubuntu-te
+ip nat inside source static tcp 10.123.0.254 22 interface Ethernet0/0 2222
 ip nat inside source static tcp 10.123.0.254 5050 interface Ethernet0/0 50505
 ip nat inside source static tcp 10.123.0.254 5555 interface Ethernet0/0 55555
+ip nat inside source static tcp 10.123.0.254 80 interface Ethernet0/0 8080
+ip nat inside source static tcp 10.123.0.254 443 interface Ethernet0/0 8443
 !
-! DNS-servers (optioneel, voor ping op naam vanaf de router)
-ip name-server 1.1.1.1 8.8.8.8
+! Router als DNS-proxy voor het interne netwerk (DNS-server via DHCP op E0/2)
 ip domain lookup
-end
+ip dns server
+ip name-server 192.168.255.1
 !
-! Opm.: ping naar internet (ICMP) wordt in de sandbox geblokkeerd; TCP 80/443 werkt wel
-!   test: telnet 1.1.1.1 443 /source-interface Ethernet0/0
+ip ssh version 2
+line con 0
+ exec-timeout 0 0
+ logging synchronous
+line vty 0 4
+ login local
+ transport input ssh
+end
 !
 ! Controle:
 !   show ip interface brief
@@ -42,3 +80,4 @@ end
 !   show ip nat translations
 !   show ip nat statistics
 !   show running-config | include ip nat
+!   show hosts
