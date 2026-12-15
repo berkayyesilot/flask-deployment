@@ -27,7 +27,10 @@ GitHub: https://github.com/berkayyesilot/flask-deployment
 
 | Test | Vanaf | URL / commando | Verwacht | Resultaat |
 |---|---|---|---|---|
-| Unit tests | werkstation | `python -m unittest discover -s tests` | 6 tests OK | OK (6/6) |
+| Unit tests | LABVM (venv) | `python -m unittest discover -s tests -v` | 6 tests OK | OK (6/6) |
+| A1 venv in LABVM | LABVM | `test_apps.sh local` (apps manueel gestart in venv) | 8 checks OK | OK (8/8) |
+| B1 Docker in LABVM | LABVM | `docker build` + `docker run -p`, `test_apps.sh local` | 8 checks OK | OK (8/8) |
+| Volledige controle | LABVM | `scripts/verify_all.sh` | alle punten OK | OK (44/44) |
 | Internet server (PAT) | ubuntu-te | cloud-init apt + Docker-installatie | pakketten gedownload | OK |
 | SSH via Static PAT | LABVM | `nc -zv 10.10.20.123 2222` | succeeded | OK |
 | Deel 1 venv – lokaal | ubuntu-te | http://localhost:5050, https://localhost:5555 | HTTP 200 | OK (200/200) |
@@ -38,5 +41,13 @@ GitHub: https://github.com/berkayyesilot/flask-deployment
 | Ongeldige login v2 | LABVM | POST /login/v2 fout wachtwoord | "Invalid username or password" | OK |
 | Nieuwe versie via GitHub | pc (VPN) | http://10.10.20.123:50505 na `deploy_docker.sh` | "Update v2", nieuwe commit-ID | OK, versie 88a2ab7, host = container-ID |
 | Login-app na update | LABVM | `test_apps.sh external` | blijft werken | OK (8/8) |
+
+## Problemen en oplossingen
+| Probleem | Oorzaak | Oplossing |
+|---|---|---|
+| `pip install` faalt in LABVM: geen versie `flask==3.1.*` | LABVM heeft Python 3.8, Flask 3.1 vraagt ≥ 3.9 | requirements: `flask>=2.3,<4` (LABVM krijgt 3.0.3, Docker/server 3.1) |
+| `docker run`/`build` in LABVM: *error adding seccomp filter rule for syscall clone3* | verouderde `runc` in de DEVASC-VM | `sudo apt-get install --only-upgrade docker.io containerd runc` + `systemctl restart docker` |
+| `git clone` in LABVM: *Could not resolve host* | DNS geblokkeerd zolang de sandbox-VPN actief is | `github.com` tijdelijk in `/etc/hosts`, of VPN uit voor lokaal werk |
+| Geen internet/DNS op ubuntu-te | sandbox blokkeert DNS/ICMP op 10.10.20.0/24 | tweede externe connector (NAT) op router-1 E0/2 + `ip dns server` |
 
 Logbestanden: `scripts/deploy_venv_*.log` en `scripts/deploy_docker_*.log` in LABVM.
