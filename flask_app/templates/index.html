@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Flask Microweb App</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+    <h1>Called via IP Gateway: {{ request.remote_addr }}</h1>
+    <h2>Current date and time: {{ datetime_now }}</h2>
+    <p>App: flask_app | Version: {{ version }} | Host: {{ hostname }}</p>
+</body>
+</html>

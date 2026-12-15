@@ -1,0 +1,12 @@
+# Lokale bestanden die niet in de image horen
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.log
+*.pid
+*.db
+data/
+.git/
+Dockerfile
+.dockerignore

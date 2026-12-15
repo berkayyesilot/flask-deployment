@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Flask Login App</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+    <h1>Flask Login App</h1>
+    <p>Called via IP Gateway: {{ request.remote_addr }} | Version: {{ version }}</p>
+    <ul>
+        <li><a href="/signup/v1">Signup v1 (plaintext - onveilig)</a></li>
+        <li><a href="/login/v1">Login v1 (plaintext - onveilig)</a></li>
+        <li><a href="/signup/v2">Signup v2 (hashed)</a></li>
+        <li><a href="/login/v2">Login v2 (hashed)</a></li>
+    </ul>
+</body>
+</html>

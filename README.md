@@ -1,0 +1,139 @@
+# Automated Deployment of Flask Applications
+
+Twee Flask-applicaties worden vanuit deze GitHub-repository automatisch gedeployed op een
+Linux-server (`ubuntu-te`, 10.123.0.254) in een CML-netwerk, eerst met **Python venv** (deel 1)
+en daarna met **Docker-containers** (deel 2). De deployment wordt gestart vanuit **LABVM** (DEVASC VM).
+
+| App | Bestand | Interne poort | Externe poort (Static PAT) | Protocol |
+|---|---|---|---|---|
+| `flask_app` | `flask_app/flask_app.py` | 5050 | 50505 | HTTP |
+| `flask_app_login` | `flask_app_login/flask_app_login.py` | 5555 | 55555 | HTTPS (adhoc-certificaat) |
+| SSH naar ubuntu-te | – | 22 | 2222 | SSH |
+
+## Inhoud van de repository
+
+```
+flask-deployment/
+├── flask_app/                 # app 1: datum/tijd + gateway-IP
+│   ├── flask_app.py
+│   ├── templates/index.html
+│   ├── static/style.css
+│   ├── requirements.txt
+│   ├── Dockerfile
+│   └── .dockerignore
+├── flask_app_login/           # app 2: signup/login v1 (plaintext) en v2 (SHA-256) met SQLite
+│   ├── flask_app_login.py
+│   ├── templates/*.html
+│   ├── static/style.css
+│   ├── requirements.txt       # flask + pyopenssl (voor HTTPS)
+│   ├── Dockerfile
+│   └── .dockerignore
+├── scripts/
+│   ├── deploy.conf.example    # instellingen (repo-URL, router-IP, poorten)
+│   ├── common.sh              # gedeelde SSH-functies (LABVM)
+│   ├── setup_ssh_key.sh       # eenmalig: SSH-sleutel naar ubuntu-te (LABVM)
+│   ├── deploy_venv.sh         # DEEL 1 - volledige venv-deployment (LABVM)
+│   ├── deploy_docker.sh       # DEEL 2 - volledige Docker-deployment (LABVM)
+│   ├── fetch_code.sh          # server: git clone of git fetch/reset
+│   ├── prep_venv.sh           # server: pakketten, mappen, venvs, requirements
+│   ├── start_venv.sh          # server: apps (her)starten met nohup, PID-bestanden
+│   ├── stop_venv.sh           # server: venv-apps stoppen
+│   ├── prep_docker.sh         # server: Docker installeren/activeren/testen
+│   ├── start_docker.sh        # server: images bouwen, containers vervangen
+│   └── test_apps.sh           # end-to-end test (local / internal / external)
+├── router/
+│   ├── router-1_nat.txt       # NAT/PAT-configuratie router-1
+│   └── ThousandEyes-Splunk_Flask_App_Deployment.yaml   # CML-lab
+├── tests/test_apps.py         # unit tests (unittest)
+└── docs/                      # werkwijze, testresultaten, reflectie
+```
+
+`.gitignore` houdt venvs, logs, PID-bestanden, databases en `deploy.conf` buiten Git.
+`.dockerignore` houdt diezelfde lokale bestanden buiten de Docker-build (dat staat los van Git).
+
+## Lokaal testen (LABVM)
+
+```bash
+git clone https://github.com/berkayyesilot/flask-deployment.git
+cd flask-deployment
+python3 -m venv .venv && source .venv/bin/activate
+python -m pip install -r flask_app/requirements.txt -r flask_app_login/requirements.txt
+python -m unittest discover -s tests -v
+(cd flask_app && python flask_app.py) &            # http://localhost:5050
+(cd flask_app_login && python flask_app_login.py) & # https://localhost:5555
+bash scripts/test_apps.sh local
+```
+
+## Netwerk (CML)
+
+```
+LABVM --VPN--> 10.10.20.0/24 --> router-1 E0/0 (DHCP, NAT outside)
+                                   router-1 E0/1 10.123.0.1 (NAT inside) --> SW2 --> ubuntu-te 10.123.0.254
+```
+
+- **Dynamic NAT (PAT)**: `ip nat inside source list NAT_INSIDE interface Ethernet0/0 overload`
+  geeft ubuntu-te internettoegang (GitHub, PyPI, Docker Hub).
+- **Static PAT**: `<E0/0-IP>:50505 -> 10.123.0.254:5050`, `:55555 -> :5555`, `:2222 -> :22`.
+- Volledige config: [`router/router-1_nat.txt`](router/router-1_nat.txt).
+  Poort 5050 is in de CML-omgeving gereserveerd; daarom gebruiken we extern 50505.
+
+## Deel 1 – Deployment met Python venv
+
+1. Eenmalig in LABVM:
+   ```bash
+   cp scripts/deploy.conf.example scripts/deploy.conf   # ROUTER_EXT_IP invullen
+   bash scripts/setup_ssh_key.sh                        # wachtwoord ubuntu-te 1x intypen
+   ```
+2. Deployment (kan herhaald worden):
+   ```bash
+   bash scripts/deploy_venv.sh
+   ```
+   Het script doet via SSH op ubuntu-te:
+   1. laatste versie ophalen (`git clone`, of `git fetch` + `git reset --hard` als de repo er al staat),
+   2. `prep_venv.sh`: git/python3/python3-venv controleren, mappen `~/venvs`, `~/flask_logs`,
+      `~/flask_data` aanmaken, per app een venv maken en `pip install -r requirements.txt`,
+   3. `start_venv.sh`: beide apps met `nohup ... > log 2>&1 &` starten, PID bewaren,
+      wachten tot ze antwoorden,
+   4. lokaal in LABVM de externe test (`test_apps.sh external`).
+   Alle uitvoer komt ook in `scripts/deploy_venv_<datum>.log`.
+
+De login-database staat in `~/flask_data/user.db` (buiten de code): accounts blijven bewaard bij een nieuwe deployment.
+
+Stoppen: `ssh -p 2222 cisco@<router-ip> 'bash ~/flask-deployment/scripts/stop_venv.sh'`
+
+## Deel 2 – Deployment met Docker
+
+```bash
+bash scripts/deploy_docker.sh
+```
+
+Op ubuntu-te:
+1. `prep_docker.sh`: Docker installeren indien nodig, `systemctl enable --now docker`,
+   `docker info` en `docker run --rm hello-world`,
+2. laatste versie ophalen uit GitHub,
+3. `start_docker.sh`: venv-apps stoppen (poorten vrijmaken), per app
+   `docker build -t <app>:<commit> -t <app>:latest`, oude container `docker rm -f`,
+   nieuwe container `docker run -d --restart unless-stopped -p <host>:<container>`,
+   controle met `docker ps`/`inspect`, lokale test.
+
+Port mapping: `-p 5050:5050` (flask_app) en `-p 5555:5555` (flask_app_login).
+De login-database staat in het Docker-volume `login_data` (gekoppeld aan `/data`), zodat accounts
+een nieuwe container overleven.
+
+Netwerkpad: externe client → `router:50505` → Static PAT → `10.123.0.254:5050` → Docker `-p 5050:5050` → container `:5050` → Flask.
+
+### Nieuwe versie uitrollen
+1. Wijzig bv. `APP_VERSION` of `index.html` en push naar GitHub.
+2. `bash scripts/deploy_docker.sh` (of `deploy_venv.sh`).
+3. De pagina toont de nieuwe commit-ID als versie; `test_apps.sh external` bevestigt.
+
+## Handige commando's
+
+| Doel | venv | Docker |
+|---|---|---|
+| Status | `ss -lntp \| grep -E '5050\|5555'` | `docker ps` |
+| Logs | `tail -f ~/flask_logs/flask_app.log` | `docker logs -f flask_app` |
+| Stoppen | `kill $(cat ~/flask_logs/flask_app.pid)` | `docker stop flask_app` |
+| Versie | `git -C ~/flask-deployment log -1 --oneline` | `docker inspect -f '{{.Config.Image}}' flask_app` |
+
+> De ingebouwde Flask-server is bedoeld voor ontwikkeling en labo's, niet voor productie.

@@ -1,0 +1,12 @@
+# Kopieer naar scripts/deploy.conf en vul in (deploy.conf staat in .gitignore)
+# GitHub-repository (publiek, HTTPS)
+REPO_URL="https://github.com/berkayyesilot/flask-deployment.git"
+BRANCH="main"
+# Externe IP van router-1 Ethernet0/0 (zie 'show ip interface brief' op router-1)
+ROUTER_EXT_IP="10.10.20.X"
+# SSH naar ubuntu-te via Static PAT: ROUTER_EXT_IP:2222 -> 10.123.0.254:22
+SSH_PORT=2222
+SSH_USER="cisco"
+# Externe poorten (Static PAT op router-1)
+EXT_PORT_APP=50505      # -> 10.123.0.254:5050  (flask_app)
+EXT_PORT_LOGIN=55555    # -> 10.123.0.254:5555  (flask_app_login, HTTPS)
