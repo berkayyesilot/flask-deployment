@@ -168,3 +168,6 @@ hetzelfde account. `show_users.sh` toont de gebruikers met een ingekorte hash.
 | Versie | `git -C ~/flask-deployment log -1 --oneline` | `docker inspect -f '{{.Config.Image}}' flask_app` |
 
 > De ingebouwde Flask-server is bedoeld voor ontwikkeling en labo's, niet voor productie.
+
+## Afwijking wachtwoordopslag v1
+In de originele applicatie van de docent bewaart v1 het wachtwoord bewust in plaintext om het verschil met v2 te demonstreren. In onze implementatie hebben wij ervoor gekozen om ook in v1 direct gebruik te maken van veilige PBKDF2-HMAC-SHA256 hashing met een unieke salt per gebruiker (200.000 iteraties) en een constante-tijd vergelijking (`hmac.compare_digest`). Dit is een bewuste beveiligingsverbetering: plaintext-wachtwoorden vormen een onacceptabel risico. Het functionele onderscheid tussen v1 en v2 blijft behouden, maar beide voldoen aan dezelfde veilige opslagstandaard.

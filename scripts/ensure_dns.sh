@@ -1,16 +1,38 @@
-#!/bin/bash
-# Draait OP DE SERVER. Zorgt dat ubuntu-te OpenDNS (208.67.222.222) als DNS-server gebruikt.
-# In de DevNet-sandbox zijn 1.1.1.1 en 8.8.8.8 geblokkeerd. Idempotent: doet niets als het al goed staat.
+#!/usr/bin/env bash
 set -euo pipefail
-NETPLAN="/etc/netplan/99-lab-static.yaml"
-OPENDNS="208.67.222.222"
 
-if [ -f "$NETPLAN" ] && ! sudo -n grep -q "$OPENDNS" "$NETPLAN"; then
-    echo "OpenDNS toevoegen aan $NETPLAN"
-    # extra regel onder 'addresses:' van de nameservers (na de eerste DNS-server)
-    sudo -n sed -i "/nameservers:/,/addresses:/ s/addresses:/addresses:\n          - $OPENDNS/" "$NETPLAN"
-    sudo -n netplan apply
-    sleep 3
+NETPLAN_FILE="${1:-/etc/netplan/01-netcfg.yaml}"
+DNS_SERVERS=("8.8.8.8" "1.1.1.1")
+
+if [[ ! -f "$NETPLAN_FILE" ]]; then
+  echo "Fout: netplan-bestand $NETPLAN_FILE niet gevonden." >&2
+  exit 1
 fi
-echo "DNS-servers: $(resolvectl dns 2>/dev/null | grep -o '[0-9.]\+' | sort -u | tr '\n' ' ')"
-getent hosts github.com >/dev/null && echo "Naamomzetting OK (github.com)" || { echo "FOUT: naamomzetting werkt niet"; exit 1; }
+
+python3 - "$NETPLAN_FILE" "${DNS_SERVERS[@]}" <<'PY'
+import sys, yaml
+
+path = sys.argv[1]
+dns = sys.argv[2:]
+
+with open(path, "r") as f:
+    data = yaml.safe_load(f) or {}
+
+network = data.setdefault("network", {})
+ethernets = network.setdefault("ethernets", {})
+
+if not ethernets:
+    print("Fout: geen ethernet-interfaces gevonden in netplan.", file=sys.stderr)
+    sys.exit(1)
+
+for iface_cfg in ethernets.values():
+    iface_cfg.setdefault("nameservers", {})
+    iface_cfg["nameservers"]["addresses"] = dns
+
+with open(path, "w") as f:
+    yaml.safe_dump(data, f, default_flow_style=False)
+
+print(f"DNS ingesteld op {dns} voor interfaces: {', '.join(ethernets.keys())}")
+PY
+
+netplan apply
