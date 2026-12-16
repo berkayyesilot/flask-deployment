@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-NETPLAN_FILE="${1:-/etc/netplan/01-netcfg.yaml}"
-DNS_SERVERS=("8.8.8.8" "1.1.1.1")
+NETPLAN_FILE="$(ls /etc/netplan/*.yaml 2>/dev/null | head -n 1 || true)"
 
-if [[ ! -f "$NETPLAN_FILE" ]]; then
-  echo "Fout: netplan-bestand $NETPLAN_FILE niet gevonden." >&2
+if [[ -z "$NETPLAN_FILE" ]]; then
+  echo "Fout: geen netplan-bestand gevonden in /etc/netplan/." >&2
   exit 1
 fi
+
+echo "Netplan-bestand gebruikt: $NETPLAN_FILE"
+DNS_SERVERS=("208.67.222.222" "208.67.220.220")
 
 python3 - "$NETPLAN_FILE" "${DNS_SERVERS[@]}" <<'PY'
 import sys, yaml
@@ -35,4 +37,4 @@ with open(path, "w") as f:
 print(f"DNS ingesteld op {dns} voor interfaces: {', '.join(ethernets.keys())}")
 PY
 
-netplan apply
+sudo netplan apply
