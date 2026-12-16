@@ -11,7 +11,7 @@ fi
 echo "Netplan-bestand gebruikt: $NETPLAN_FILE"
 DNS_SERVERS=("208.67.222.222" "208.67.220.220")
 
-python3 - "$NETPLAN_FILE" "${DNS_SERVERS[@]}" <<'PY'
+sudo python3 - "$NETPLAN_FILE" "${DNS_SERVERS[@]}" <<'PY'
 import sys, yaml
 
 path = sys.argv[1]
