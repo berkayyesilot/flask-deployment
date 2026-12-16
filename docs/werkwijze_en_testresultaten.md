@@ -30,7 +30,12 @@ GitHub: https://github.com/berkayyesilot/flask-deployment
 | Unit tests | LABVM (venv) | `python -m unittest discover -s tests -v` | 6 tests OK | OK (6/6) |
 | A1 venv in LABVM | LABVM | `test_apps.sh local` (apps manueel gestart in venv) | 8 checks OK | OK (8/8) |
 | B1 Docker in LABVM | LABVM | `docker build` + `docker run -p`, `test_apps.sh local` | 8 checks OK | OK (8/8) |
-| Volledige controle | LABVM | `scripts/verify_all.sh` | alle punten OK | OK (44/44) |
+| Volledige controle (v1) | LABVM | `scripts/verify_all.sh` | alle punten OK | OK (44/44) |
+| Deel 1 na groepseisen | LABVM | `deploy_venv.sh` (pbkdf2, OpenDNS, backup) | 8 checks OK | OK (8/8) |
+| Deel 2 na groepseisen | LABVM | `deploy_docker.sh` (non-root, HEALTHCHECK) | healthy, appuser, 8/8 | OK |
+| Persistentie | LABVM | `test_persistence.sh docker external` | login na redeploy lukt | OK |
+| Gebruikers en backups | LABVM | `show_users.sh`, `ls ~/flask_backups` | unieke salt per gebruiker, backups aanwezig | OK |
+| Volledige controle (eindversie) | LABVM | `scripts/verify_all.sh` | alle punten OK | **OK (60/60)** |
 | Internet server (PAT) | ubuntu-te | cloud-init apt + Docker-installatie | pakketten gedownload | OK |
 | SSH via Static PAT | LABVM | `nc -zv 10.10.20.123 2222` | succeeded | OK |
 | Deel 1 venv – lokaal | ubuntu-te | http://localhost:5050, https://localhost:5555 | HTTP 200 | OK (200/200) |
