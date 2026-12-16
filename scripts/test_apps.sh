@@ -28,7 +28,7 @@ check "login GET /"              "Flask Login App"       "$(curl -sk -m 8 "$URL_
 check "signup v2 nieuwe user"    "signup successful"     "$(curl -sk -m 8 -X POST -F username=$U -F password=$P "$URL_LOGIN/signup/v2")"
 check "login v2 juist wachtwoord" "V2 login successful"  "$(curl -sk -m 8 -X POST -F username=$U -F password=$P "$URL_LOGIN/login/v2")"
 check "login v2 fout wachtwoord" "Invalid username"      "$(curl -sk -m 8 -X POST -F username=$U -F password=fout "$URL_LOGIN/login/v2")"
-check "signup v1 (plaintext)"    "signup successful"     "$(curl -sk -m 8 -X POST -F username=$U -F password=$P "$URL_LOGIN/signup/v1")"
-check "login v1 juist wachtwoord" "V1 login successful"  "$(curl -sk -m 8 -X POST -F username=$U -F password=$P "$URL_LOGIN/login/v1")"
+check "signup v1"                "signup successful"     "$(curl -sk -m 8 -X POST -F username=${U}_v1 -F password=$P "$URL_LOGIN/signup/v1")"
+check "login v1 juist wachtwoord" "V1 login successful"  "$(curl -sk -m 8 -X POST -F username=${U}_v1 -F password=$P "$URL_LOGIN/login/v1")"
 echo "== Resultaat: $PASS geslaagd, $FAIL mislukt"
 [ "$FAIL" -eq 0 ]

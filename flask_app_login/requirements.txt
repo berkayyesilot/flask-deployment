@@ -1,2 +1,2 @@
-flask>=2.3,<4
-pyopenssl
+flask==3.0.3
+pyOpenSSL==24.2.1

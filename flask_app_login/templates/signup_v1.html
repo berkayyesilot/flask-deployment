@@ -5,7 +5,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
 </head>
 <body>
-    <h1>Signup v1 - plaintext (ONVEILIG, educatief)</h1>
+    <h1>Signup v1 - pbkdf2 + salt</h1>
     <form action="/signup/v1" method="POST">
         <label for="username">Username:</label>
         <input type="text" id="username" name="username" required><br><br>

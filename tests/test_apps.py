@@ -48,6 +48,21 @@ class TestFlaskAppLogin(unittest.TestCase):
         self.client.post("/signup/v1", data=cred)
         self.assertIn(b"V1 login successful", self.client.post("/login/v1", data=cred).data)
 
+    def test_password_hashed_with_unique_salt(self):
+        """Wachtwoord staat niet in platte tekst; gelijke wachtwoorden geven een andere salt en hash."""
+        for user in ("a", "b"):
+            self.client.post("/signup/v2", data={"username": user, "password": "ZelfdeWachtwoord1"})
+        db = flask_app_login.get_db()
+        rows = db.execute("SELECT SALT, HASH, ITERATIONS FROM USERS ORDER BY USERNAME").fetchall()
+        db.close()
+        self.assertEqual(len(rows), 2)
+        self.assertNotEqual(rows[0][0], rows[1][0])          # andere salt
+        self.assertNotEqual(rows[0][1], rows[1][1])          # andere hash
+        for salt, hsh, it in rows:
+            self.assertNotIn("ZelfdeWachtwoord1", hsh)
+            self.assertEqual(len(hsh), 64)                   # SHA-256 -> 32 bytes -> 64 hex-tekens
+            self.assertGreaterEqual(it, 100000)
+
     def test_sql_injection_attempt_fails(self):
         self.client.post("/signup/v2", data={"username": "admin", "password": "x"})
         r = self.client.post("/login/v2", data={"username": "admin' --", "password": "y"})

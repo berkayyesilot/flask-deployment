@@ -1,183 +1,144 @@
-"""flask_app_login - login/signup app (v1 plaintext = onveilig/educatief, v2 SHA-256 hash).
-Luistert op TCP 5555 via HTTPS (adhoc certificaat); extern via Static PAT 55555.
-Persistente data: de SQLite-database staat in DB_PATH (standaard ./data/user.db),
-buiten de code, zodat een nieuwe deployment de accounts niet wist."""
-from flask import Flask, request, render_template
-import os
-import sqlite3
+"""flask_app_login - signup/login met SQLite.
+
+Beveiliging: wachtwoorden worden NOOIT in platte tekst bewaard. Elk wachtwoord wordt gehasht met
+PBKDF2-HMAC-SHA256 en een willekeurige salt van 16 bytes per gebruiker (hashlib.pbkdf2_hmac).
+De routes /signup/v1 en /login/v1 bestaan nog voor compatibiliteit met de opdracht, maar gebruiken
+dezelfde veilige opslag als v2.
+
+Netwerk: HTTPS (adhoc-certificaat) op TCP 5555, extern via Static PAT 55555 op router-1.
+Persistente data: de database staat in DB_PATH (venv: ~/flask_data/user.db, Docker: volume op /data),
+buiten de code, zodat een nieuwe deployment de accounts niet wist.
+"""
+import datetime
 import hashlib
+import hmac
+import os
+import secrets
+import sqlite3
+
+from flask import Flask, render_template, request
 
 app = Flask(__name__)
+
 DB_NAME = os.environ.get("DB_PATH", os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "user.db"))
 APP_PORT = int(os.environ.get("APP_PORT", "5555"))
 USE_SSL = os.environ.get("USE_SSL", "1") == "1"
 APP_VERSION = os.environ.get("APP_VERSION", "v1.0")
+PBKDF2_ITERATIONS = 200_000
+
 
 # --------------------------------------------------
-# HTML PAGES IN TEMPLATES FOLDER
-# --------------------------------------------------
-
-# --------------------------------------------------
-# login_v1.html login_v2.html signup_v1.html signup_v2.html
-# (pages must call the correct function)
+# DATABASE
 # --------------------------------------------------
 def get_db():
     os.makedirs(os.path.dirname(DB_NAME) or ".", exist_ok=True)
     return sqlite3.connect(DB_NAME)
 
+
 def init_db():
-    """
-    Initialize database and tables if they do not exist.
-    This makes the application robust for first run,
-    Docker containers, CI/CD pipelines, etc.
-    """
+    """Tabel aanmaken als ze nog niet bestaat (eerste start, nieuwe container, CI-test)."""
     db = get_db()
-    c = db.cursor()
-
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS USER_PLAIN (
-            USERNAME TEXT PRIMARY KEY,
-            PASSWORD TEXT NOT NULL
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS USERS (
+            USERNAME   TEXT PRIMARY KEY,
+            SALT       TEXT NOT NULL,
+            HASH       TEXT NOT NULL,
+            ITERATIONS INTEGER NOT NULL,
+            CREATED    TEXT NOT NULL
         )
     """)
-
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS USER_HASH (
-            USERNAME TEXT PRIMARY KEY,
-            HASH TEXT NOT NULL
-        )
-    """)
-
     db.commit()
     db.close()
 
-# --------------------------------------------------
-# RESET DATABASE (TEST ONLY)
-# --------------------------------------------------
-@app.route("/delete/all", methods=["GET" , "POST", "DELETE"])
-# A browser that opens a URL manually always sends an HTTP GET request. 
-# Using GET for destructive actions is not RESTful and is insecure, 
-# but it is deliberately allowed here for testing purposes.
 
+def hash_password(password, salt_hex, iterations=PBKDF2_ITERATIONS):
+    """PBKDF2-HMAC-SHA256: traag en met salt, zodat gelijke wachtwoorden een andere hash krijgen."""
+    return hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt_hex), iterations).hex()
+
+
+def create_user(username, password):
+    if not username or not password:
+        return "Missing username or password\n", 400
+    salt = secrets.token_hex(16)                     # willekeurige salt per gebruiker
+    db = get_db()
+    try:
+        db.execute(
+            "INSERT INTO USERS (USERNAME, SALT, HASH, ITERATIONS, CREATED) VALUES (?, ?, ?, ?, ?)",
+            (username, salt, hash_password(password, salt), PBKDF2_ITERATIONS,
+             datetime.datetime.now().isoformat(timespec="seconds")),
+        )                                            # parameters (?) beschermen tegen SQL-injectie
+        db.commit()
+        return None
+    except sqlite3.IntegrityError:
+        return "Username already exists\n", 200
+    finally:
+        db.close()
+
+
+def verify_user(username, password):
+    db = get_db()
+    row = db.execute("SELECT SALT, HASH, ITERATIONS FROM USERS WHERE USERNAME = ?", (username,)).fetchone()
+    db.close()
+    if row is None:
+        return False
+    salt, stored, iterations = row
+    return hmac.compare_digest(stored, hash_password(password, salt, iterations))  # vergelijking in constante tijd
+
+
+# --------------------------------------------------
+# TESTRESET (enkel voor testdoeleinden)
+# --------------------------------------------------
+@app.route("/delete/all", methods=["GET", "POST", "DELETE"])
 def delete_all():
     db = get_db()
-    c = db.cursor()
-
-    c.execute("DELETE FROM USER_PLAIN")
-    c.execute("DELETE FROM USER_HASH")
-
+    db.execute("DELETE FROM USERS")
     db.commit()
     db.close()
     return "All test records deleted\n"
 
-# ==================================================
-# V1 — PLAINTEXT PASSWORDS (INSECURE, EDUCATIONAL)
-# ==================================================
+
+# --------------------------------------------------
+# SIGNUP / LOGIN (v1 en v2 gebruiken dezelfde veilige opslag)
+# --------------------------------------------------
+def signup(version):
+    if request.method == "GET":
+        return render_template(f"signup_{version}.html")
+    error = create_user(request.form.get("username", ""), request.form.get("password", ""))
+    if error:
+        return error
+    return f"{version.upper()} signup successful (pbkdf2 + salt)\n"
+
+
+def login(version):
+    if request.method == "GET":
+        return render_template(f"login_{version}.html")
+    if verify_user(request.form.get("username", ""), request.form.get("password", "")):
+        return f"{version.upper()} login successful (secure)\n"
+    return "Invalid username or password\n"
+
 
 @app.route("/signup/v1", methods=["GET", "POST"])
 def signup_v1():
-    if request.method == "GET":
-        return render_template("signup_v1.html")
+    return signup("v1")
 
-    db = get_db()
-    c = db.cursor()
-
-    try:
-        c.execute(
-            "INSERT INTO USER_PLAIN (USERNAME, PASSWORD) VALUES (?, ?)",
-            (request.form["username"], request.form["password"])
-        )
-        db.commit()
-        return "V1 signup successful (plaintext password)\n"
-
-    except sqlite3.IntegrityError:
-        return "Username already exists\n"
-
-    finally:
-        db.close()
-
-def verify_plain(username, password):
-    db = get_db()
-    c = db.cursor()
-
-    c.execute(
-        "SELECT PASSWORD FROM USER_PLAIN WHERE USERNAME = ?",
-        (username,)
-    )
-    record = c.fetchone()
-    db.close()
-
-    return record is not None and record[0] == password
 
 @app.route("/login/v1", methods=["GET", "POST"])
 def login_v1():
-    if request.method == "GET":
-        return render_template("login_v1.html")
+    return login("v1")
 
-    if verify_plain(request.form["username"], request.form["password"]):
-        return "V1 login successful (insecure)\n"
-
-    return "Invalid username or password\n"
-
-# ==================================================
-# V2 — HASHED PASSWORDS (SECURE)
-# ==================================================
 
 @app.route("/signup/v2", methods=["GET", "POST"])
 def signup_v2():
-    if request.method == "GET":
-        return render_template("signup_v2.html")
+    return signup("v2")
 
-    db = get_db()
-    c = db.cursor()
-
-    try:
-        password_hash = hashlib.sha256(
-            request.form["password"].encode()
-        ).hexdigest()
-
-        c.execute(
-            "INSERT INTO USER_HASH (USERNAME, HASH) VALUES (?, ?)",
-            (request.form["username"], password_hash)
-        )
-        db.commit()
-        return "V2 signup successful (hashed password)\n"
-
-    except sqlite3.IntegrityError:
-        return "Username already exists\n"
-
-    finally:
-        db.close()
-
-def verify_hash(username, password):
-    db = get_db()
-    c = db.cursor()
-
-    c.execute(
-        "SELECT HASH FROM USER_HASH WHERE USERNAME = ?",
-        (username,)
-    )
-    record = c.fetchone()
-    db.close()
-
-    if not record:
-        return False
-
-    return record[0] == hashlib.sha256(password.encode()).hexdigest()
 
 @app.route("/login/v2", methods=["GET", "POST"])
 def login_v2():
-    if request.method == "GET":
-        return render_template("login_v2.html")
-
-    if verify_hash(request.form["username"], request.form["password"]):
-        return "V2 login successful (secure)\n"
-
-    return "Invalid username or password\n"
+    return login("v2")
 
 
 # --------------------------------------------------
-# HOME
+# HOME EN HEALTH
 # --------------------------------------------------
 @app.route("/")
 def home():
@@ -189,11 +150,8 @@ def health():
     return {"status": "ok", "app": "flask_app_login", "version": APP_VERSION}
 
 
-# --------------------------------------------------
-# MAIN
-# --------------------------------------------------
-# Tabellen ook aanmaken als de module door een test of WSGI-server geladen wordt
+# Tabel ook aanmaken als de module door een test geladen wordt
 init_db()
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=APP_PORT, ssl_context="adhoc" if USE_SSL else None)
+    app.run(host="0.0.0.0", port=APP_PORT, debug=False, ssl_context="adhoc" if USE_SSL else None)

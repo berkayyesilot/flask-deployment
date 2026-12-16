@@ -7,6 +7,9 @@ LOG_DIR="$HOME/flask_logs"
 DATA_DIR="$HOME/flask_data"
 VERSION="$(git -C "$APP_ROOT" rev-parse --short HEAD)"
 
+# Backup van de login-database vóór de nieuwe versie start
+bash "$APP_ROOT/scripts/backup_db.sh"
+
 # Poort vrijmaken als de Docker-versie nog draait
 if command -v docker >/dev/null; then
     D="docker"; docker info >/dev/null 2>&1 || D="sudo -n docker"

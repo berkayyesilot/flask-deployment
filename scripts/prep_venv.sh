@@ -23,6 +23,10 @@ else
 fi
 python3 --version; git --version
 
+echo "== DNS controleren (OpenDNS)"
+DNS_SCRIPT="$HOME/flask-deployment/scripts/ensure_dns.sh"
+if [ -f "$DNS_SCRIPT" ]; then bash "$DNS_SCRIPT"; else echo "(ensure_dns.sh staat nog niet op de server: eerste deployment)"; fi
+
 echo "== 2. Mappen aanmaken"
 mkdir -p "$VENV_ROOT" "$LOG_DIR" "$DATA_DIR"
 ls -ld "$VENV_ROOT" "$LOG_DIR" "$DATA_DIR"

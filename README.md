@@ -21,11 +21,11 @@ flask-deployment/
 │   ├── requirements.txt
 │   ├── Dockerfile
 │   └── .dockerignore
-├── flask_app_login/           # app 2: signup/login v1 (plaintext) en v2 (SHA-256) met SQLite
+├── flask_app_login/           # app 2: signup/login, wachtwoorden met pbkdf2_hmac + salt, SQLite
 │   ├── flask_app_login.py
 │   ├── templates/*.html
 │   ├── static/style.css
-│   ├── requirements.txt       # flask + pyopenssl (voor HTTPS)
+│   ├── requirements.txt       # flask==3.0.3 + pyOpenSSL==24.2.1 (vaste versies)
 │   ├── Dockerfile
 │   └── .dockerignore
 ├── scripts/
@@ -38,6 +38,10 @@ flask-deployment/
 │   ├── prep_venv.sh           # server: pakketten, mappen, venvs, requirements
 │   ├── start_venv.sh          # server: apps (her)starten met nohup, PID-bestanden
 │   ├── stop_venv.sh           # server: venv-apps stoppen
+│   ├── backup_db.sh           # server: backup van de login-database vóór elke deployment
+│   ├── ensure_dns.sh          # server: OpenDNS 208.67.222.222 instellen (sandbox blokkeert 1.1.1.1/8.8.8.8)
+│   ├── show_users.sh          # server: gebruikers in de database tonen (hash ingekort)
+│   ├── test_persistence.sh    # account maken -> opnieuw deployen -> inloggen lukt nog
 │   ├── prep_docker.sh         # server: Docker installeren/activeren/testen
 │   ├── start_docker.sh        # server: images bouwen, containers vervangen
 │   └── test_apps.sh           # end-to-end test (local / internal / external)
@@ -50,6 +54,20 @@ flask-deployment/
 
 `.gitignore` houdt venvs, logs, PID-bestanden, databases en `deploy.conf` buiten Git.
 `.dockerignore` houdt diezelfde lokale bestanden buiten de Docker-build (dat staat los van Git).
+
+## Beveiliging en kwaliteit
+
+- Wachtwoorden worden gehasht met **`hashlib.pbkdf2_hmac`** (SHA-256, 200 000 iteraties) en een
+  **willekeurige salt van 16 bytes per gebruiker**; vergelijking met `hmac.compare_digest`.
+  SQL-queries gebruiken parameters (`?`) tegen SQL-injectie.
+- Beide apps draaien met `debug=False` op `host="0.0.0.0"`.
+- **Vaste versies** in `requirements.txt` (werkt op Python 3.8 in LABVM én 3.11 in Docker).
+- De containers draaien **niet als root** (`USER appuser`, uid 10001) en hebben een **HEALTHCHECK**
+  op `/health` (`docker ps` toont `healthy`).
+- **Nooit geheimen of databases in GitHub**: `.gitignore` sluit `*.db`, `venv/`, `.env`, `secret_key` uit;
+  `.dockerignore` houdt ze ook uit de images.
+- Vóór elke deployment maakt `backup_db.sh` een **backup van de database** in `~/flask_backups/`
+  (de 10 nieuwste blijven bewaard).
 
 ## Lokaal testen (LABVM)
 
@@ -101,7 +119,8 @@ LABVM --VPN--> 10.10.20.0/24 --> router-1 E0/0 10.10.20.123 (NAT outside, Static
    4. lokaal in LABVM de externe test (`test_apps.sh external`).
    Alle uitvoer komt ook in `scripts/deploy_venv_<datum>.log`.
 
-De login-database staat in `~/flask_data/user.db` (buiten de code): accounts blijven bewaard bij een nieuwe deployment.
+De login-database staat in `~/flask_data/user.db` (buiten de code, pad via de omgevingsvariabele
+`DB_PATH`): accounts blijven bewaard bij een nieuwe deployment.
 
 Stoppen: `ssh -p 2222 cisco@<router-ip> 'bash ~/flask-deployment/scripts/stop_venv.sh'`
 
@@ -125,6 +144,14 @@ De login-database staat in het Docker-volume `login_data` (gekoppeld aan `/data`
 een nieuwe container overleven.
 
 Netwerkpad: externe client → `router:50505` → Static PAT → `10.123.0.254:5050` → Docker `-p 5050:5050` → container `:5050` → Flask.
+
+### Persistente data bewijzen
+```bash
+bash scripts/test_persistence.sh docker external   # of: venv external
+ssh -p 2222 cisco@10.10.20.123 'bash ~/flask-deployment/scripts/show_users.sh'
+```
+Het script maakt een account, deployt opnieuw (oude container weg, nieuwe start) en logt daarna in met
+hetzelfde account. `show_users.sh` toont de gebruikers met een ingekorte hash.
 
 ### Nieuwe versie uitrollen
 1. Wijzig bv. `APP_VERSION` of `index.html` en push naar GitHub.

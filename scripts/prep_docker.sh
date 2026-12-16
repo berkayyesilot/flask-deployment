@@ -4,6 +4,10 @@ set -euo pipefail
 echo "== 1. Mappen aanmaken"
 mkdir -p "$HOME/flask_logs"
 
+echo "== DNS controleren (OpenDNS)"
+DNS_SCRIPT="$HOME/flask-deployment/scripts/ensure_dns.sh"
+if [ -f "$DNS_SCRIPT" ]; then bash "$DNS_SCRIPT"; else echo "(ensure_dns.sh staat nog niet op de server: eerste deployment)"; fi
+
 echo "== 2. Docker installeren indien nodig"
 if command -v docker >/dev/null; then
     echo "Docker is al geïnstalleerd: $(docker --version)"

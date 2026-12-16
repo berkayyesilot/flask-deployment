@@ -10,3 +10,6 @@ data/
 .git/
 Dockerfile
 .dockerignore
+.env
+*.env
+secret_key
