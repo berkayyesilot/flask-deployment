@@ -7,3 +7,9 @@ __pycache__/
 *.db
 data/
 deploy.conf
+.env
+*.env
+secret_key
+*.sqlite
+*.sqlite3
+backups/
